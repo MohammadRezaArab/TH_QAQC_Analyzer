@@ -1,0 +1,6 @@
+Sample_ID,Au,Cu,Zn,Comment
+S1,0.12,120,45,ok
+S2,<0.01,130,ND,below lod
+S3,ND,BDL,50,non detect
+S4,0.18,<5,55,low copper
+S5,>10,150,60,upper censor

@@ -1,0 +1,5 @@
+CRM_ID,Element,Certified_Value,Standard_Deviation
+CRM_A,Au,0.30,0.02
+CRM_A,Cu,125,5
+CRM_B,Au,0.50,0.05
+CRM_B,Cu,10,1
