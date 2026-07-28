@@ -1,0 +1,9 @@
+﻿Sample_ID,Au,Ag,Cu,Pb,Zn,As,Sb,Mo,W,Bi,Co,Ni,Comment
+CEN_001,<0.01,0.12,95,22,80,ND,1.2,3.4,2.1,0.12,14,35,Left-censored Au and non-detect As
+CEN_002,<=0.02,N.D.,110,25,82,13,BDL,4.1,2.5,0.15,16,38,Multiple non-detect formats
+CEN_003,0.05,0.18,>10000,32,90,14,1.4,4.3,2.8,0.18,17,40,Right-censored Cu
+CEN_004,0.06,0.22,140,below detection,95,<0.5,1.8,4.7,>=500,0.22,19,42,Left and right censored values
+CEN_005,0.08,0.25,160,40,BDL,16,<0.05,5.2,3.2,N.D.,20,45,"Censored Zn, Sb, Bi"
+CEN_006,0.1,0.3,180,45,100,18,2.2,ND,3.8,0.3,>1000,48,Censored Mo and Co
+CEN_007,below detection,0.35,210,50,110,20,2.6,6.0,4.1,0.35,24,>=800,Censored Au and Ni
+CEN_008,0.15,<0.01,240,55,120,22,3.0,6.5,4.6,0.4,26,55,Left-censored Ag
