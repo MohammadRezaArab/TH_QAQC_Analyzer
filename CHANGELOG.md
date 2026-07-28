@@ -133,6 +133,25 @@ This version establishes the first complete standalone workflow for:
 
 ---
 
+### Sample Data
+
+- Added comprehensive synthetic sample datasets for v1.0.0.
+- Added Duplicate QA/QC sample data in both CSV and XLSX formats.
+- Added CRM sample data and CRM reference data in both CSV and XLSX formats.
+- Added Censored QA Report sample data in both CSV and XLSX formats.
+- Added sample data README documentation.
+- Added sample data generator script.
+- Included demonstration cases for:
+  - Duplicate Pass and Fail results
+  - CRM Acceptable, Warning, and Fail results
+  - CRM boundary Fail case where |Z| = 3
+  - Left-censored values
+  - Right-censored values
+  - Non-detect values
+  - Multiple elements for plot and report demonstration
+
+---
+
 ### Tests
 
 - Added tests for censored detector.
