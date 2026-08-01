@@ -1,6 +1,6 @@
 from pathlib import Path
 from datetime import datetime
-
+from Reports.excel_utils import reorder_sheets
 import pandas as pd
 
 from openpyxl.drawing.image import Image as ExcelImage
@@ -370,7 +370,19 @@ def export_duplicate_report(
             workbook=workbook,
             th_plot_summary=th_plot_summary
         )
-
+        reorder_sheets(
+            writer.book,
+            [
+                "Relative_Error_Plot",
+                "TH_Plots",
+                "Plot_Summary",
+                "Duplicate_Summary",
+                "Duplicate_Results",
+                "Censored_Summary",
+                "Metadata",
+                "References",
+            ],
+        )
         for worksheet in workbook.worksheets:
             autofit_worksheet_columns(worksheet)
 

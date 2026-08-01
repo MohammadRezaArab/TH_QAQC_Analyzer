@@ -10,7 +10,7 @@ from Reports.chart_style import (
 )
 from pathlib import Path
 from datetime import datetime
-
+from Reports.excel_utils import reorder_sheets
 import pandas as pd
 
 import matplotlib
@@ -489,7 +489,17 @@ def export_censored_report(
             workbook=workbook,
             plot_result=plot_result
         )
-
+        reorder_sheets(
+            writer.book,
+            [
+                "Censored_Plot",
+                "Plot_Summary",
+                "Censored_Summary",
+                "Censored_Details",
+                "Metadata",
+                "References",
+            ],
+        )
         for worksheet in workbook.worksheets:
             autofit_worksheet_columns(worksheet)
 

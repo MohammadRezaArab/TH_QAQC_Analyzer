@@ -2,7 +2,7 @@ from pathlib import Path
 from datetime import datetime
 
 import pandas as pd
-
+from Reports.excel_utils import reorder_sheets
 from openpyxl.drawing.image import Image as ExcelImage
 
 from Reports.crm_plot import export_crm_zscore_plots
@@ -290,7 +290,18 @@ def export_crm_report(
             workbook=workbook,
             plot_summary=plot_summary
         )
-
+        reorder_sheets(
+            writer.book,
+            [
+                "CRM_Zscore_Plots",
+                "Plot_Summary",
+                "CRM_Summary",
+                "CRM_Zscore_Results",
+                "Censored_Summary",
+                "Metadata",
+                "References",
+            ],
+        )
         for worksheet in workbook.worksheets:
             autofit_worksheet_columns(worksheet)
 
