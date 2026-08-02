@@ -23,7 +23,15 @@ from Reports.crm_report import export_crm_report
 from Reports.censored_report import export_censored_report
 from pathlib import Path
 from datetime import datetime
-
+from app_info import (
+    APP_NAME,
+    APP_VERSION,
+    APP_AUTHOR,
+    APP_LICENSE,
+    GITHUB_URL,
+    APP_DESCRIPTION,
+    APP_NOTES,
+)
 class TaskWorker(QObject):
     finished = Signal(object)
     failed = Signal(str)
@@ -73,6 +81,8 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.duplicate_tab, 'Duplicate QA/QC')
         self.tabs.addTab(self.crm_tab, 'CRM Z-score')
         self.tabs.addTab(self.censored_tab, 'Censored QA Report')
+        self.about_tab = self.build_about_tab()
+        self.tabs.addTab(self.about_tab, 'About')
 
         self.setCentralWidget(self.tabs)
         self.worker_thread = None
@@ -197,6 +207,51 @@ class MainWindow(QMainWindow):
         widget.setLayout(layout)
         return widget
 
+    def build_about_tab(self):
+        widget = QWidget()
+        layout = QVBoxLayout()
+
+        title = QLabel(f"<h2>{APP_NAME}</h2>")
+        title.setTextFormat(Qt.RichText)
+
+        version = QLabel(f"<b>Version:</b> {APP_VERSION}")
+        version.setTextFormat(Qt.RichText)
+
+        author = QLabel(f"<b>Author:</b> {APP_AUTHOR}")
+        author.setTextFormat(Qt.RichText)
+
+        license_label = QLabel(f"<b>License:</b> {APP_LICENSE}")
+        license_label.setTextFormat(Qt.RichText)
+
+        github = QLabel(
+            f'<b>GitHub:</b> <a href="{GITHUB_URL}">{GITHUB_URL}</a>'
+        )
+        github.setTextFormat(Qt.RichText)
+        github.setOpenExternalLinks(True)
+        github.setWordWrap(True)
+
+        description = QLabel(APP_DESCRIPTION)
+        description.setWordWrap(True)
+
+        notes = QLabel(APP_NOTES)
+        notes.setWordWrap(True)
+
+        layout.addWidget(title)
+        layout.addSpacing(10)
+        layout.addWidget(version)
+        layout.addWidget(author)
+        layout.addWidget(license_label)
+        layout.addWidget(github)
+        layout.addSpacing(15)
+        layout.addWidget(QLabel("<b>Description:</b>"))
+        layout.addWidget(description)
+        layout.addSpacing(15)
+        layout.addWidget(QLabel("<b>Note:</b>"))
+        layout.addWidget(notes)
+        layout.addStretch()
+
+        widget.setLayout(layout)
+        return widget
     def load_duplicate_file(self):
         file_path, _ = QFileDialog.getOpenFileName(
             self,
