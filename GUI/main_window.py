@@ -231,6 +231,7 @@ class MainWindow(QMainWindow):
                 f'Could not load duplicate file:\n{str(e)}'
             )
 
+
     def run_duplicate_analysis(self):
         if self.duplicate_df is None:
             QMessageBox.warning(
@@ -240,36 +241,51 @@ class MainWindow(QMainWindow):
             )
             return
 
-        try:
-            required_columns = ['Sample_ID', 'Duplicate_ID']
+        required_columns = ['Sample_ID', 'Duplicate_ID']
 
-            for col in required_columns:
-                if col not in self.duplicate_df.columns:
-                    QMessageBox.warning(
-                        self,
-                        'Missing required column',
-                        f'Missing required column: {col}'
-                    )
-                    return
-
-            element_columns = self.get_duplicate_element_columns(self.duplicate_df)
-
-            if not element_columns:
+        for col in required_columns:
+            if col not in self.duplicate_df.columns:
                 QMessageBox.warning(
                     self,
-                    'No duplicate pairs',
-                    'No Element + Element_DUP column pairs were found.'
+                    'Missing required column',
+                    f'Missing required column: {col}'
                 )
                 return
 
-            self.duplicate_output = run_duplicate_qaqc(
-                df=self.duplicate_df,
+        element_columns = self.get_duplicate_element_columns(self.duplicate_df)
+
+        if not element_columns:
+            QMessageBox.warning(
+                self,
+                'No duplicate pairs',
+                'No Element + Element_DUP column pairs were found.'
+            )
+            return
+
+        # Keep local copies before starting the worker thread.
+        # Do not access GUI widgets inside task().
+        duplicate_df = self.duplicate_df.copy()
+        columns_to_process = element_columns.copy()
+        rpd_limit = self.duplicate_rpd_limit
+
+        def task():
+            output = run_duplicate_qaqc(
+                df=duplicate_df,
                 sample_id_col='Sample_ID',
                 duplicate_id_col='Duplicate_ID',
-                element_columns=element_columns,
-                rpd_limit=self.duplicate_rpd_limit,
+                element_columns=columns_to_process,
+                rpd_limit=rpd_limit,
                 duplicate_suffix='_DUP'
             )
+
+            return {
+                'output': output,
+                'detected_elements_count': len(columns_to_process),
+                'rpd_limit': rpd_limit,
+            }
+
+        def on_success(result):
+            self.duplicate_output = result['output']
 
             duplicate_summary = self.duplicate_output['duplicate_summary']
             self.set_table_dataframe(self.duplicate_table, duplicate_summary)
@@ -277,15 +293,19 @@ class MainWindow(QMainWindow):
             QMessageBox.information(
                 self,
                 'Duplicate QA/QC complete',
-                f'Duplicate QA/QC completed.\nDetected elements: {len(element_columns)}\nRPD Limit: {self.duplicate_rpd_limit}%'
+                (
+                    'Duplicate QA/QC completed.\n'
+                    f"Detected elements: {result['detected_elements_count']}\n"
+                    f"RPD Limit: {result['rpd_limit']}%"
+                )
             )
 
-        except Exception as e:
-            QMessageBox.critical(
-                self,
-                'Duplicate QA/QC error',
-                f'Duplicate QA/QC failed:\n{str(e)}'
-            )
+        self.run_background_task(
+            message='Processing Duplicate QA/QC...',
+            task_function=task,
+            success_callback=on_success,
+            success_message='Duplicate QA/QC completed'
+        )
 
     def export_duplicate_analysis(self):
         if self.duplicate_output is None:
@@ -307,22 +327,28 @@ class MainWindow(QMainWindow):
             if not self.duplicate_export_dir:
                 return
 
-        try:
-            export_dir = Path(self.duplicate_export_dir)
+        # Read GUI/main-thread state before starting the worker.
+        duplicate_output = self.duplicate_output
+        duplicate_export_dir = self.duplicate_export_dir
+        duplicate_file_path = self.duplicate_file_path
+        rpd_limit = self.duplicate_rpd_limit
 
-            input_stem = 'Duplicate_QAQC'
-            if self.duplicate_file_path:
-                input_stem = Path(self.duplicate_file_path).stem
+        export_dir = Path(duplicate_export_dir)
 
-            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-            report_name = f'{input_stem}_Duplicate_QAQC_Report_{timestamp}.xlsx'
-            report_path = export_dir / report_name
+        input_stem = 'Duplicate_QAQC'
+        if duplicate_file_path:
+            input_stem = Path(duplicate_file_path).stem
 
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        report_name = f'{input_stem}_Duplicate_QAQC_Report_{timestamp}.xlsx'
+        report_path = export_dir / report_name
+
+        def task():
             exported_report_path = export_duplicate_report(
-                output=self.duplicate_output,
+                output=duplicate_output,
                 output_path=str(report_path),
-                input_file=self.duplicate_file_path,
-                rpd_limit=self.duplicate_rpd_limit,
+                input_file=duplicate_file_path,
+                rpd_limit=rpd_limit,
                 include_plots=True,
                 mean_rpd_threshold=10
             )
@@ -330,22 +356,28 @@ class MainWindow(QMainWindow):
             report_path_obj = Path(exported_report_path)
             plots_dir = report_path_obj.parent / f'{report_path_obj.stem}_plots'
 
+            return {
+                'exported_report_path': exported_report_path,
+                'plots_dir': str(plots_dir),
+            }
+
+        def on_success(result):
             QMessageBox.information(
                 self,
                 'Duplicate Report Exported',
                 (
                     'Duplicate QA/QC report was exported successfully.\n\n'
-                    f'Excel report:\n{exported_report_path}\n\n'
-                    f'Plot folder:\n{plots_dir}'
+                    f"Excel report:\n{result['exported_report_path']}\n\n"
+                    f"Plot folder:\n{result['plots_dir']}"
                 )
             )
 
-        except Exception as error:
-            QMessageBox.critical(
-                self,
-                'Export Error',
-                f'Failed to export duplicate QA/QC report:\n{error}'
-            )
+        self.run_background_task(
+            message='Exporting Duplicate QA/QC report...',
+            task_function=task,
+            success_callback=on_success,
+            success_message='Duplicate report exported'
+        )
 
     def load_crm_file(self):
         file_path, _ = QFileDialog.getOpenFileName(
@@ -544,44 +576,55 @@ class MainWindow(QMainWindow):
             if not self.crm_export_dir:
                 return
 
-        try:
-            export_dir = Path(self.crm_export_dir)
+        crm_output = self.crm_output
+        crm_export_dir = self.crm_export_dir
+        crm_file_path = self.crm_file_path
+        crm_reference_file_path = self.crm_reference_file_path
 
-            input_stem = 'CRM_Zscore'
-            if self.crm_file_path:
-                input_stem = Path(self.crm_file_path).stem
+        export_dir = Path(crm_export_dir)
 
-            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-            report_name = f'{input_stem}_CRM_Zscore_Report_{timestamp}.xlsx'
-            report_path = export_dir / report_name
+        input_stem = 'CRM_Zscore'
+        if crm_file_path:
+            input_stem = Path(crm_file_path).stem
 
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        report_name = f'{input_stem}_CRM_Zscore_Report_{timestamp}.xlsx'
+        report_path = export_dir / report_name
+
+        def task():
             exported_report_path = export_crm_report(
-                output=self.crm_output,
+                output=crm_output,
                 output_path=str(report_path),
-                input_file=self.crm_file_path,
-                reference_file=self.crm_reference_file_path,
+                input_file=crm_file_path,
+                reference_file=crm_reference_file_path,
                 include_plots=True
             )
 
             report_path_obj = Path(exported_report_path)
             plots_dir = report_path_obj.parent / f'{report_path_obj.stem}_plots'
 
+            return {
+                'exported_report_path': exported_report_path,
+                'plots_dir': str(plots_dir),
+            }
+
+        def on_success(result):
             QMessageBox.information(
                 self,
                 'CRM Report Exported',
                 (
                     'CRM Z-score report was exported successfully.\n\n'
-                    f'Excel report:\n{exported_report_path}\n\n'
-                    f'Plot folder:\n{plots_dir}'
+                    f"Excel report:\n{result['exported_report_path']}\n\n"
+                    f"Plot folder:\n{result['plots_dir']}"
                 )
             )
 
-        except Exception as error:
-            QMessageBox.critical(
-                self,
-                'Export Error',
-                f'Failed to export CRM Z-score report:\n{error}'
-            )
+        self.run_background_task(
+            message='Exporting CRM Z-score report...',
+            task_function=task,
+            success_callback=on_success,
+            success_message='CRM report exported'
+        )
 
     def get_duplicate_element_columns(self, df):
         elements = []
