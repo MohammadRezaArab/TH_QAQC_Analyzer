@@ -10,7 +10,10 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QMessageBox
 )
+import traceback
 
+from PySide6.QtCore import QObject, QThread, Signal, QTimer, Slot, Qt
+from PySide6.QtWidgets import QProgressBar
 from Core.data_loader import load_table
 from Core.censored_detector import build_censored_summary
 from Core.duplicate_qaqc import run_duplicate_qaqc
@@ -21,7 +24,21 @@ from Reports.censored_report import export_censored_report
 from pathlib import Path
 from datetime import datetime
 
+class TaskWorker(QObject):
+    finished = Signal(object)
+    failed = Signal(str)
 
+    def __init__(self, task_function):
+        super().__init__()
+        self.task_function = task_function
+
+    @Slot()
+    def run(self):
+        try:
+            result = self.task_function()
+            self.finished.emit(result)
+        except Exception:
+            self.failed.emit(traceback.format_exc())
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -58,7 +75,11 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.censored_tab, 'Censored QA Report')
 
         self.setCentralWidget(self.tabs)
-        
+        self.worker_thread = None
+        self.worker = None
+        self.setup_global_progress()
+        self.current_success_callback = None
+        self.current_success_message = "Done"
 
     def build_duplicate_tab(self):
         widget = QWidget()
@@ -635,39 +656,55 @@ class MainWindow(QMainWindow):
             )
             return
 
-        try:
-            candidate_columns = self.get_candidate_element_columns(self.censored_df)
+        candidate_columns = self.get_candidate_element_columns(self.censored_df)
 
-            if not candidate_columns:
-                QMessageBox.warning(
-                    self,
-                    'No columns',
-                    'No candidate element columns were found.'
-                )
-                return
-
-            summary = build_censored_summary(
-                self.censored_df,
-                candidate_columns
+        if not candidate_columns:
+            QMessageBox.warning(
+                self,
+                'No columns',
+                'No candidate element columns were found.'
             )
+            return
 
-            self.set_table_dataframe(self.censored_table, summary)
+        # Keep local references before starting the background task.
+        # Do not access GUI widgets inside the worker thread.
+        censored_df = self.censored_df.copy()
+        columns_to_check = candidate_columns.copy()
+
+        def task():
+            summary = build_censored_summary(
+                censored_df,
+                columns_to_check
+            )
 
             total_censored = int(summary['Censored Count'].sum()) if not summary.empty else 0
 
-            QMessageBox.information(
-                self,
+            return {
+                'summary': summary,
+                'checked_columns_count': len(columns_to_check),
+                'total_censored': total_censored,
+            }
+
+        def on_success(result):
+            summary = result['summary']
+            checked_columns_count = result['checked_columns_count']
+            total_censored = result['total_censored']
+
+            self.show_info_message(
                 'Censored detection complete',
-                f'Censored detection completed.\nChecked columns: {len(candidate_columns)}\nTotal censored values: {total_censored}'
+                (
+                    'Censored detection completed.\n\n'
+                    f'Checked columns: {checked_columns_count}\n'
+                    f'Total censored values: {total_censored}'
+                )
             )
 
-        except Exception as e:
-            QMessageBox.critical(
-                self,
-                'Detection error',
-                f'Censored detection failed:\n{str(e)}'
-            )
-
+        self.run_background_task(
+            message='Processing Censored QA Report...',
+            task_function=task,
+            success_callback=on_success,
+            success_message='Censored QA Report completed'
+        )
     def get_candidate_element_columns(self, df):
         excluded_keywords = [
             'sample',
@@ -833,3 +870,145 @@ class MainWindow(QMainWindow):
                 'Export Error',
                 f'Failed to export censored QA report:\n{error}'
             )
+    def setup_global_progress(self):
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setVisible(False)
+        self.progress_bar.setMinimumWidth(220)
+
+        self.statusBar().addPermanentWidget(self.progress_bar)
+        self.statusBar().showMessage("Ready")
+    def show_info_message(self, title, text):
+        message_box = QMessageBox(self)
+        message_box.setIcon(QMessageBox.Information)
+        message_box.setWindowTitle(title)
+        message_box.setText(text)
+        message_box.setStandardButtons(QMessageBox.Ok)
+        message_box.setDefaultButton(QMessageBox.Ok)
+        message_box.setMinimumWidth(420)
+        message_box.exec()
+
+    def set_busy(self, message):
+        self.progress_bar.setRange(0, 0)  # busy / indeterminate mode
+        self.progress_bar.setVisible(True)
+        self.statusBar().showMessage(message)
+
+        # Disable tabs only, not the whole window/status bar.
+        self.tabs.setEnabled(False)
+        
+        
+    def run_background_task(
+        self,
+        message,
+        task_function,
+        success_callback,
+        success_message="Done"
+    ):
+        if self.worker_thread is not None:
+            QMessageBox.warning(
+                self,
+                "Task already running",
+                "Another task is already running. Please wait until it finishes."
+            )
+            return
+
+        self.current_success_callback = success_callback
+        self.current_success_message = success_message
+
+        self.set_busy(message)
+
+        self.worker_thread = QThread()
+        self.worker = TaskWorker(task_function)
+        self.worker.moveToThread(self.worker_thread)
+
+        self.worker_thread.started.connect(self.worker.run)
+
+        # Force queued connection so GUI updates happen in the main thread.
+        self.worker.finished.connect(
+            self.on_background_task_finished,
+            Qt.QueuedConnection
+        )
+        self.worker.failed.connect(
+            self.on_background_task_failed,
+            Qt.QueuedConnection
+        )
+
+        self.worker_thread.finished.connect(self.worker.deleteLater)
+        self.worker_thread.finished.connect(self.worker_thread.deleteLater)
+        self.worker_thread.finished.connect(self.clear_background_worker)
+
+        # Give Qt a moment to repaint the progress bar before starting work.
+        QTimer.singleShot(50, self.worker_thread.start)
+
+
+    @Slot(object)
+    def on_background_task_finished(self, result):
+        success_callback = self.current_success_callback
+        success_message = self.current_success_message
+
+        self.set_ready(success_message)
+
+        if self.worker_thread is not None:
+            self.worker_thread.quit()
+
+        if success_callback is not None:
+            success_callback(result)
+
+
+    @Slot(str)
+    def on_background_task_failed(self, error_text):
+        self.set_ready("Failed")
+
+        if self.worker_thread is not None:
+            self.worker_thread.quit()
+
+        QMessageBox.critical(
+            self,
+            "Processing Error",
+            error_text
+        )
+
+
+    @Slot()
+    def clear_background_worker(self):
+        self.worker = None
+        self.worker_thread = None
+        self.current_success_callback = None
+        self.current_success_message = "Done"
+
+
+    def handle_background_error(self, error_text):
+        self.set_ready("Failed")
+        QMessageBox.critical(self, "Processing Error", error_text)
+
+    def set_ready(self, message="Ready"):
+        self.progress_bar.setVisible(False)
+        self.progress_bar.setRange(0, 100)
+        self.statusBar().showMessage(message)
+
+        self.tabs.setEnabled(True)
+
+
+
+
+        def on_finished(result):
+            try:
+                self.set_ready(success_message)
+                success_callback(result)
+            finally:
+                self.worker_thread.quit()
+
+        def on_failed(error_text):
+            self.set_ready("Failed")
+            QMessageBox.critical(self, "Processing Error", error_text)
+            self.worker_thread.quit()
+
+        self.worker.finished.connect(on_finished)
+        self.worker.failed.connect(on_failed)
+
+        self.worker_thread.finished.connect(self.worker.deleteLater)
+        self.worker_thread.finished.connect(self.worker_thread.deleteLater)
+        self.worker_thread.finished.connect(self.clear_background_worker)
+
+        # Give Qt a tiny moment to repaint the progress bar before heavy work starts.
+        QTimer.singleShot(50, self.worker_thread.start)
+
