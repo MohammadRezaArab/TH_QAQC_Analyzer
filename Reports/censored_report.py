@@ -183,54 +183,118 @@ def export_censored_percent_plot(
     elements = plot_df['Element'].astype(str).tolist()
     values = plot_df['Censored Percent'].tolist()
 
-    fig, ax = plt.subplots(figsize=(12, 5.5))
+    element_count = len(elements)
+    use_horizontal_layout = element_count > 8
 
-    x_positions = list(range(len(elements)))
-
-    bars = ax.bar(
-        x_positions,
-        values,
-        color=COLOR_TECH_BLUE,
-        alpha=BAR_ALPHA,
-        edgecolor=COLOR_EDGE,
-        linewidth=BAR_EDGE_WIDTH
+    chart_style = (
+        'Ranked Horizontal Bar Chart'
+        if use_horizontal_layout
+        else 'Ranked Vertical Bar Chart'
     )
 
     max_value = max(values) if values else 0
 
-    for bar, value in zip(bars, values):
-        offset = max(max_value * 0.015, 0.15)
-
-        ax.text(
-            bar.get_x() + bar.get_width() / 2,
-            bar.get_height() + offset,
-            f'{value:.1f}',
-            ha='center',
-            va='bottom',
-            fontsize=8,
-            alpha=TEXT_ALPHA
+    if use_horizontal_layout:
+        fig_width = 11.5
+        fig_height = min(
+            max(6.0, element_count * 0.42),
+            22.0
         )
 
-    y_max = max(max_value * 1.22, 5)
+        fig, ax = plt.subplots(figsize=(fig_width, fig_height))
 
-    ax.set_ylim(0, y_max)
+        y_positions = list(range(element_count))
 
-    ax.set_xticks(x_positions)
-    ax.set_xticklabels(
-        elements,
-        rotation=60,
-        ha='right'
-    )
+        bars = ax.barh(
+            y_positions,
+            values,
+            color=COLOR_TECH_BLUE,
+            alpha=BAR_ALPHA,
+            edgecolor=COLOR_EDGE,
+            linewidth=BAR_EDGE_WIDTH
+        )
 
-    ax.set_xlabel('Elements')
-    ax.set_ylabel('Censored Percent %')
-    ax.set_title('Ranked Bar Chart of Censored Percent by Element')
+        label_offset = max(max_value * 0.01, 0.15)
 
-    apply_common_axes_style(
-        ax=ax,
-        grid_axis='y',
-        grid_which='major'
-    )
+        for bar, value in zip(bars, values):
+            ax.text(
+                bar.get_width() + label_offset,
+                bar.get_y() + bar.get_height() / 2,
+                f'{value:.1f}',
+                ha='left',
+                va='center',
+                fontsize=8,
+                alpha=TEXT_ALPHA
+            )
+
+        x_max = max(max_value * 1.18, 5)
+
+        ax.set_xlim(0, x_max)
+
+        ax.set_yticks(y_positions)
+        ax.set_yticklabels(
+            elements,
+            fontsize=8 if element_count <= 20 else 7
+        )
+        ax.invert_yaxis()
+
+        ax.set_xlabel('Censored Percent %')
+        ax.set_ylabel('Elements')
+        ax.set_title('Ranked Bar Chart of Censored Percent by Element')
+
+        apply_common_axes_style(
+            ax=ax,
+            grid_axis='x',
+            grid_which='major'
+        )
+
+    else:
+        fig, ax = plt.subplots(figsize=(12, 5.5))
+
+        x_positions = list(range(element_count))
+
+        bars = ax.bar(
+            x_positions,
+            values,
+            color=COLOR_TECH_BLUE,
+            alpha=BAR_ALPHA,
+            edgecolor=COLOR_EDGE,
+            linewidth=BAR_EDGE_WIDTH
+        )
+
+        for bar, value in zip(bars, values):
+            offset = max(max_value * 0.015, 0.15)
+
+            ax.text(
+                bar.get_x() + bar.get_width() / 2,
+                bar.get_height() + offset,
+                f'{value:.1f}',
+                ha='center',
+                va='bottom',
+                fontsize=8,
+                alpha=TEXT_ALPHA
+            )
+
+        y_max = max(max_value * 1.22, 5)
+
+        ax.set_ylim(0, y_max)
+
+        ax.set_xticks(x_positions)
+        ax.set_xticklabels(
+            elements,
+            rotation=60,
+            ha='right'
+        )
+
+        ax.set_xlabel('Elements')
+        ax.set_ylabel('Censored Percent %')
+        ax.set_title('Ranked Bar Chart of Censored Percent by Element')
+
+        apply_common_axes_style(
+            ax=ax,
+            grid_axis='y',
+            grid_which='major'
+        )
 
     footer = (
         'Censored values are reported and flagged only. '
@@ -252,6 +316,7 @@ def export_censored_percent_plot(
 
     return {
         'Plot Type': 'Censored Percent Plot',
+        'Chart Style': chart_style,
         'Plot Created': True,
         'Plot Path': str(output_file),
         'Plotted Elements': int(len(plot_df)),
