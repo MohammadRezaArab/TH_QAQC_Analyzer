@@ -268,11 +268,18 @@ def build_annotation_label(row: pd.Series) -> str:
     return ''
 
 
+
 def annotate_outside_99_points(
     ax,
     plot_df: pd.DataFrame,
-    max_annotations: int = 12
+    max_annotations: int = 8
 ) -> int:
+    """
+    Annotate the most severe Outside 99% points on a Thompson & Howarth plot.
+
+    Labels are intentionally limited and spaced in log space to keep the plot
+    readable when many critical duplicate pairs exist.
+    """
     outside_df = plot_df[
         plot_df['TH Zone'] == 'Outside 99%'
     ].copy()
@@ -283,29 +290,71 @@ def annotate_outside_99_points(
     outside_df = outside_df.sort_values(
         by='TH Ratio To 99% Limit',
         ascending=False
-    ).head(max_annotations)
+    )
 
+    annotation_offsets = [
+        (6, 6),
+        (6, -8),
+        (-34, 8),
+        (-34, -10),
+        (10, 2),
+        (2, 10),
+        (-42, 2),
+        (2, -14),
+    ]
+
+    placed_log_points = []
     annotation_count = 0
 
     for _, row in outside_df.iterrows():
+        if annotation_count >= max_annotations:
+            break
+
         label = build_annotation_label(row)
 
         if not label:
             continue
 
-        ax.annotate(
-            label,
-            xy=(row['Mean'], row['Absolute Difference']),
-            xytext=(5, 5),
-            textcoords='offset points',
-            fontsize=7,
-            alpha=TEXT_ALPHA
+        x_value = float(row['Mean'])
+        y_value = float(row['Absolute Difference'])
+
+        if x_value <= 0 or y_value <= 0:
+            continue
+
+        x_log = np.log10(x_value)
+        y_log = np.log10(y_value)
+
+        too_close_to_existing_label = any(
+            abs(x_log - placed_x) < 0.07
+            and abs(y_log - placed_y) < 0.07
+            for placed_x, placed_y in placed_log_points
         )
 
+        if too_close_to_existing_label:
+            continue
+
+        dx, dy = annotation_offsets[
+            annotation_count % len(annotation_offsets)
+        ]
+
+        ax.annotate(
+            label,
+            xy=(x_value, y_value),
+            xytext=(dx, dy),
+            textcoords='offset points',
+            fontsize=7,
+            alpha=TEXT_ALPHA,
+            arrowprops={
+                'arrowstyle': '-',
+                'linewidth': 0.4,
+                'alpha': 0.45
+            }
+        )
+
+        placed_log_points.append((x_log, y_log))
         annotation_count += 1
 
     return annotation_count
-
 
 def plot_thompson_howarth_for_element(
     duplicate_results: pd.DataFrame,
@@ -420,7 +469,7 @@ def plot_thompson_howarth_for_element(
     annotated_count = annotate_outside_99_points(
         ax=ax,
         plot_df=plot_df,
-        max_annotations=12
+        max_annotations=8
     )
 
     ax.set_xscale('log')

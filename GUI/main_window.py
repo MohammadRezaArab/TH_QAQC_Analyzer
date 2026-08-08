@@ -405,7 +405,7 @@ class MainWindow(QMainWindow):
                 input_file=duplicate_file_path,
                 rpd_limit=rpd_limit,
                 include_plots=True,
-                mean_rpd_threshold=10
+                mean_rpd_threshold=rpd_limit
             )
 
             report_path_obj = Path(exported_report_path)

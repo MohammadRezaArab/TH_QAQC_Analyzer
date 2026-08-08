@@ -11,7 +11,8 @@ from Reports.chart_style import (
     save_figure
 )
 from pathlib import Path
-
+from matplotlib.patches import Patch
+from matplotlib.lines import Line2D
 import pandas as pd
 
 import matplotlib
@@ -91,74 +92,176 @@ def export_relative_error_plot(
     elements = plot_df['Element'].astype(str).tolist()
     values = plot_df[value_column].tolist()
 
+    element_count = len(elements)
+    use_horizontal_layout = element_count > 8
+
+    chart_style = (
+        'Ranked Horizontal Bar Chart'
+        if use_horizontal_layout
+        else 'Ranked Vertical Bar Chart'
+    )
+
     bar_colors = [
         COLOR_FAIL if value > threshold_percent else COLOR_ACCEPTABLE
         for value in values
     ]
 
-    fig, ax = plt.subplots(figsize=(12, 5.5))
-
-    x_positions = list(range(len(elements)))
-
-    bars = ax.bar(
-        x_positions,
-        values,
-        color=bar_colors,
-        alpha=BAR_ALPHA,
-        edgecolor=COLOR_EDGE,
-        linewidth=BAR_EDGE_WIDTH,
-        label=value_column
-    )
-
-    ax.axhline(
-        y=threshold_percent,
-        color=COLOR_FAIL,
-        linestyle='--',
-        linewidth=FAIL_LINE_WIDTH,
-        label=f'{threshold_percent:g}% threshold'
+    failed_elements = int(
+        (plot_df[value_column] > threshold_percent).sum()
     )
 
     max_value = max(values) if values else 0
 
-    for bar, value in zip(bars, values):
-        offset = max(max_value * 0.015, 0.15)
-
-        ax.text(
-            bar.get_x() + bar.get_width() / 2,
-            bar.get_height() + offset,
-            f'{value:.1f}',
-            ha='center',
-            va='bottom',
-            fontsize=8,
-            alpha=TEXT_ALPHA
+    if use_horizontal_layout:
+        fig_width = 11.5
+        fig_height = min(
+            max(6.0, element_count * 0.42),
+            22.0
         )
 
-    y_max = max(
-        threshold_percent * 1.5,
-        max_value * 1.25,
-        1
-    )
+        fig, ax = plt.subplots(figsize=(fig_width, fig_height))
 
-    ax.set_ylim(0, y_max)
+        y_positions = list(range(len(elements)))
 
-    ax.set_xticks(x_positions)
-    ax.set_xticklabels(
-        elements,
-        rotation=60,
-        ha='right'
-    )
+        bars = ax.barh(
+            y_positions,
+            values,
+            color=bar_colors,
+            alpha=BAR_ALPHA,
+            edgecolor=COLOR_EDGE,
+            linewidth=BAR_EDGE_WIDTH
+        )
 
-    ax.set_xlabel('Elements')
-    ax.set_ylabel(value_column)
-    ax.set_title('Ranked Bar Chart of Mean RPD % by Element')
+        ax.axvline(
+            x=threshold_percent,
+            color=COLOR_FAIL,
+            linestyle='--',
+            linewidth=FAIL_LINE_WIDTH,
+            label=f'{threshold_percent:.0f}% threshold'
+        )
 
-    apply_common_axes_style(
-        ax=ax,
-        grid_axis='y',
-        grid_which='major'
-    )
+        label_offset = max(max_value * 0.01, 0.15)
 
-    ax.legend(fontsize=8, loc='best')
+        for bar, value in zip(bars, values):
+            ax.text(
+                bar.get_width() + label_offset,
+                bar.get_y() + bar.get_height() / 2,
+                f'{value:.1f}',
+                ha='left',
+                va='center',
+                fontsize=8,
+                alpha=TEXT_ALPHA
+            )
+
+        x_max = max(
+            max_value * 1.18,
+            threshold_percent * 1.35,
+            1
+        )
+
+        ax.set_xlim(0, x_max)
+
+        ax.set_yticks(y_positions)
+        ax.set_yticklabels(
+            elements,
+            fontsize=8 if element_count <= 20 else 7
+        )
+        ax.invert_yaxis()
+
+        ax.set_xlabel(value_column)
+        ax.set_ylabel('Elements')
+        ax.set_title('Ranked Bar Chart of Mean RPD % by Element')
+
+        apply_common_axes_style(
+            ax=ax,
+            grid_axis='x',
+            grid_which='major'
+        )
+
+    else:
+        fig, ax = plt.subplots(figsize=(12, 5.5))
+
+        x_positions = list(range(len(elements)))
+
+        bars = ax.bar(
+            x_positions,
+            values,
+            color=bar_colors,
+            alpha=BAR_ALPHA,
+            edgecolor=COLOR_EDGE,
+            linewidth=BAR_EDGE_WIDTH
+        )
+
+        ax.axhline(
+            y=threshold_percent,
+            color=COLOR_FAIL,
+            linestyle='--',
+            linewidth=FAIL_LINE_WIDTH,
+            label=f'{threshold_percent:.0f}% threshold'
+        )
+
+        for bar, value in zip(bars, values):
+            offset = max(max_value * 0.015, 0.15)
+
+            ax.text(
+                bar.get_x() + bar.get_width() / 2,
+                bar.get_height() + offset,
+                f'{value:.1f}',
+                ha='center',
+                va='bottom',
+                fontsize=8,
+                alpha=TEXT_ALPHA
+            )
+
+        y_max = max(
+            max_value * 1.25,
+            threshold_percent * 1.4,
+            1
+        )
+
+        ax.set_ylim(0, y_max)
+
+        ax.set_xticks(x_positions)
+        ax.set_xticklabels(
+            elements,
+            rotation=60,
+            ha='right'
+        )
+
+        ax.set_xlabel('Elements')
+        ax.set_ylabel(value_column)
+        ax.set_title('Ranked Bar Chart of Mean RPD % by Element')
+
+        apply_common_axes_style(
+            ax=ax,
+            grid_axis='y',
+            grid_which='major'
+        )
+
+    legend_handles = [
+        Patch(
+            facecolor=COLOR_ACCEPTABLE,
+            edgecolor=COLOR_EDGE,
+            alpha=BAR_ALPHA,
+            label=f'Acceptable (≤ {threshold_percent:.0f}%)'
+        ),
+        Patch(
+            facecolor=COLOR_FAIL,
+            edgecolor=COLOR_EDGE,
+            alpha=BAR_ALPHA,
+            label=f'Above threshold (> {threshold_percent:.0f}%)'
+        ),
+        Line2D(
+            [0],
+            [0],
+            color=COLOR_FAIL,
+            linestyle='--',
+            linewidth=FAIL_LINE_WIDTH,
+            label=f'{threshold_percent:.0f}% threshold'
+        )
+    ]
+
+    ax.legend(handles=legend_handles, loc='best')
 
     footer = (
         'Bars are ranked from highest to lowest Mean RPD %. '
@@ -183,7 +286,7 @@ def export_relative_error_plot(
 
     return {
         'Plot Type': 'Relative Error Plot',
-        'Chart Style': 'Ranked Bar Chart',
+        'Chart Style': chart_style,
         'Plot Created': True,
         'Plot Path': str(output_file),
         'Value Column': value_column,
