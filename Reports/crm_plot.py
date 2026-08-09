@@ -106,9 +106,25 @@ def export_crm_zscore_plot_for_element(
     z_values = plot_df['Z-score'].tolist()
 
     max_abs_z = max(abs(value) for value in z_values)
-    y_limit = max(3.5, max_abs_z * 1.2)
+    y_limit = max(3.5, max_abs_z * 1.25)
 
-    fig, ax = plt.subplots(figsize=(12, 5.8))
+    point_count = len(plot_df)
+
+    fig_width = min(
+    max(13.0, point_count * 0.75),
+    46.0
+    )
+
+    fig_height = 6.2 if point_count <= 25 else 7.2
+
+    fig, ax = plt.subplots(figsize=(fig_width, fig_height))
+
+    fig_width = min(
+        max(12.0, point_count * 0.35),
+        24.0
+    )
+
+    fig, ax = plt.subplots(figsize=(fig_width, 5.8))
 
     for status in ['Acceptable', 'Warning', 'Fail']:
         status_df = plot_df[plot_df['Status'] == status].copy()
@@ -166,42 +182,143 @@ def export_crm_zscore_plot_for_element(
     )
 
     ax.set_ylim(-y_limit, y_limit)
+    
+    x_positions = plot_df['X Position'].tolist()
 
-    ax.set_xticks(plot_df['X Position'])
-    ax.set_xticklabels(labels, rotation=60, ha='right', fontsize=8)
+    labels = [
+        f"{row['Sample ID']} / {row['CRM ID']}"
+        for _, row in plot_df.iterrows()
+    ]
 
-    ax.set_xlabel('Sample ID / CRM ID')
+    if point_count <= 15:
+        x_label_rotation = 45
+        x_label_fontsize = 8
+    elif point_count <= 35:
+        x_label_rotation = 70
+        x_label_fontsize = 7
+    else:
+        x_label_rotation = 90
+        x_label_fontsize = 6
+
+    ax.set_xticks(x_positions)
+    ax.set_xticklabels(
+        labels,
+        rotation=x_label_rotation,
+        ha='right',
+        fontsize=x_label_fontsize
+    )
+
+    ax.tick_params(axis='x', pad=2)
+
+    if x_positions:
+        ax.set_xlim(
+            min(x_positions) - 0.5,
+            max(x_positions) + 0.5
+        )
+    
+    ax.set_xlabel(
+        'Sample ID / CRM ID',
+        labelpad=14
+    )
     ax.set_ylabel('Z-score')
-    ax.set_title(f'CRM Z-score Control Chart - {element}')
+    ax.set_title(
+        f'CRM Z-score Control Chart - {element}',
+        pad=8
+    )
+    problem_df = plot_df[
+        plot_df['Status'].isin(['Warning', 'Fail'])
+    ].copy()
 
+    label_lookup = dict(
+        zip(
+            plot_df['X Position'].tolist(),
+            labels
+        )
+    )
+
+    annotation_offsets = [
+        (0, 10),
+        (8, 14),
+        (-8, 14),
+        (0, 18),
+        (10, -14),
+        (-10, -14),
+    ]
+
+    annotated_problem_count = 0
+
+    for annotation_index, (_, row) in enumerate(problem_df.iterrows()):
+        x_value = row['X Position']
+        y_value = row['Z-score']
+
+        point_label = label_lookup.get(x_value, '')
+
+        if not point_label:
+            continue
+
+        dx, dy_base = annotation_offsets[
+            annotation_index % len(annotation_offsets)
+        ]
+
+        if y_value >= 0:
+            dy = abs(dy_base)
+            va = 'bottom'
+        else:
+            dy = -abs(dy_base)
+            va = 'top'
+
+        ax.annotate(
+            point_label,
+            xy=(x_value, y_value),
+            xytext=(dx, dy),
+            textcoords='offset points',
+            ha='center',
+            va=va,
+            fontsize=7 if point_count <= 25 else 6,
+            alpha=0.9,
+            arrowprops={
+                'arrowstyle': '-',
+                'linewidth': 0.4,
+                'alpha': 0.55
+            },
+            zorder=4
+        )
+
+        annotated_problem_count += 1
     apply_common_axes_style(
         ax=ax,
         grid_axis='y',
         grid_which='major'
     )
 
-    ax.legend(
-        fontsize=8,
-        loc='best'
-    )
+    handles, legend_labels = ax.get_legend_handles_labels()
 
+    fig.legend(
+        handles,
+        legend_labels,
+        fontsize=8,
+        loc='lower center',
+        bbox_to_anchor=(0.5, 0.075),
+        ncol=6,
+        frameon=True
+    )
+    
     footer = (
-        'Z-score thresholds: |Z| <= 2 Acceptable, '
-        '2 < |Z| < 3 Warning, |Z| >= 3 Fail. '
-        'Censored, missing, non-numeric, and no-reference values are not plotted.'
+        'Z-score thresholds: |Z| <= 2 Acceptable, 2 < |Z| < 3 Warning, |Z| >= 3 Fail. '
+        'Warning/Fail points are annotated. Excluded: censored, missing, non-numeric, no-reference values.'
     )
 
     add_footer(
         fig=fig,
         text=footer,
-        y_position=0.01,
-        fontsize=8
+        y_position=0.025,
+        fontsize=7
     )
 
     save_figure(
         fig=fig,
         output_path=str(output_file),
-        tight_rect=[0, 0.08, 1, 1]
+        tight_rect=[0, 0.12, 1, 0.95]
     )
 
     fail_count = int((plot_df['Status'] == 'Fail').sum())
@@ -217,6 +334,7 @@ def export_crm_zscore_plot_for_element(
         'Acceptable Count': acceptable_count,
         'Warning Count': warning_count,
         'Fail Count': fail_count,
+        'Annotated Warning/Fail Count': annotated_problem_count,
         'Excluded Results Not Plotted': excluded_count,
         'Reason': ''
     }
