@@ -36,3 +36,7 @@ Outputs/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Generated CRM stress-test datasets
+Sample_Data/crm_stress_*.csv
+Sample_Data/crm_stress_*.xlsx
