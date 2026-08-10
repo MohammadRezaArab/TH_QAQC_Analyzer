@@ -6,7 +6,7 @@ This project follows a simple versioned release structure.
 
 ---
 
-## [1.0.0] - 2026-07-28
+## [1.0.0] - 2026-08-10
 
 ### Status
 
@@ -18,6 +18,7 @@ This version establishes the first complete standalone workflow for:
 - CRM Z-score QA/QC
 - Censored Data QA Report
 
+Additional v1.0.0 release polish was completed for plot readability, Excel report usability, GUI feedback, and Windows packaging.
 ---
 
 ## Added
@@ -106,7 +107,15 @@ This version establishes the first complete standalone workflow for:
   - Censored plots
   - Relative Error plots
   - Thompson & Howarth plots
-
+- Added adaptive horizontal layouts for Relative Error and Censored Percent plots when many elements are present.
+- Added improved Relative Error plot legend explaining acceptable and above-threshold bars.
+- Added improved Thompson & Howarth annotation logic to reduce label overlap.
+- Added improved CRM Z-score plot layout for large CRM datasets.
+- Added full Sample ID / CRM ID labels on CRM plot X-axis.
+- Added direct annotations for CRM Warning and Fail points.
+- Added CRM legend placement below the plot and above the footer for improved readability.
+- Added improved plot spacing to reduce overlap between titles, legends, axis labels, and footers.
+- Added Excel sheet reordering so plot sheets appear first in exported reports.
 ---
 
 ### GUI
@@ -120,7 +129,8 @@ This version establishes the first complete standalone workflow for:
 - Added export directory selection workflow.
 - Added report export buttons.
 - Added GUI status messages and error handling.
-
+- Added global progress feedback for long-running analysis and export operations.
+- Added About tab with application name, version, author, license, and GitHub link.
 ---
 
 ### Documentation
@@ -149,7 +159,7 @@ This version establishes the first complete standalone workflow for:
   - Right-censored values
   - Non-detect values
   - Multiple elements for plot and report demonstration
-
+- Added CRM stress-test data generator for validating large CRM plots and Warning / Fail annotations.
 ---
 
 ### Tests
@@ -163,6 +173,8 @@ This version establishes the first complete standalone workflow for:
 - Added tests for CRM plots.
 - Added tests for CRM report with embedded plots.
 - Added tests for Censored report with embedded plot.
+- Added visual stress testing workflow for CRM plots with large synthetic datasets.
+- Confirmed Duplicate, CRM, and Censored report tests after release polish updates.
 
 ---
 
@@ -216,7 +228,8 @@ The following features are intentionally excluded from this release:
 - Excel export: openpyxl
 - Intended packaging mode: PyInstaller onedir
 - Target platform: Windows desktop
-
+- Windows onedir build was validated using Python 3.10.11 and PyInstaller.
+- Generated build folders and release artifacts are excluded from Git tracking.
 ---
 
 ## License
